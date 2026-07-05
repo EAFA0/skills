@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""仅限 Agent 使用的经过清洗的代码搜索/导航门面。"""
+
+import sys
+import os
+from pathlib import Path
+
+# Add the directory containing 'codenav' to the path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from codenav.cli.main import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目文档体系构建"
+  short_description: "为其他项目重建 AGENTS 核心索引、系统全景图、链路设计、代码结构约束与 AI 文档路由"
+  default_prompt: "使用 $doc-system-builder，先盘点当前项目结构与已有文档，再建立类似 Beachcomber 的文档体系：AGENTS.md 核心索引、docs/README.md、系统架构、链路设计、数据库/存储、测试、代码结构、ai-docs 与 scripts 路由。"

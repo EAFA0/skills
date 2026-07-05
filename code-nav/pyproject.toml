@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-nav"
+version = "0.1.0"
+description = "Agent-oriented code search and navigation CLI with cleaned JSON output."
+requires-python = ">=3.9"
+authors = [
+  { name = "code-nav maintainers" },
+]
+keywords = ["agent", "code-search", "navigation", "lsp", "ripgrep"]
+classifiers = [
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+
+[project.scripts]
+code-nav = "codenav.cli.main:main"
+codenav = "codenav.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["scripts"]
+include = ["codenav*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts"]
+testpaths = ["tests"]

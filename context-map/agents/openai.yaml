@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 文档链路地图"
+  short_description: "用于复杂链路和陌生模块的链路全貌梳理与高密度 ai-docs/code map 生成"
+  default_prompt: "使用 $context-map，先收敛要梳理的链路或模块，再定位精确到行号的主入口、处理流程、数据流向、风险推断与已知缺口，输出到 ai-docs/code_maps/<feature_name>/<feature_name>_map.md，并带上基线分支与基线 commit 等元信息。"
