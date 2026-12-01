@@ -117,6 +117,19 @@
 }
 ```
 
+### 文件计数结果 (File count result)
+
+当 `search` 或 `find-symbol` 使用 `--count-only` 时，结果为 `kind: "file_count"` 记录，按命中次数降序排列：
+
+```json
+{
+  "kind": "file_count",
+  "file": "internal/user/repository.go",
+  "count": 42,
+  "source": "rg"
+}
+```
+
 ### 过滤结果核算 (Filtered result accounting)
 
 命令应避免在 `results` 中返回嘈杂的被过滤记录，但应公开汇总核算。`pushdown_excludes` 是传递给底层引擎的由清洗器衍生的 glob 排除项数量；当下推（pushdown）起作用时，一些噪声文件永远不会出现在 `total_raw` 或 `filtered` 中。
@@ -152,9 +165,15 @@
 
 ```json
 {
-  "cwd": "/repo"
+  "cwd": "/repo",
+  "overall_status": "good"
 }
 ```
+
+`overall_status` 取值：
+- `good`: 所有必需工具可用，无显著降级警告。
+- `degraded`: 必需工具可用，但可选工具缺失（如 ast-grep、gopls）或 gopls 索引异常。
+- `unusable`: 必需工具（rg）缺失，基本搜索不可用。
 
 `results` 包含 `kind: "tool"` 记录：
 
@@ -273,11 +292,14 @@
   "pattern": "class $$$",
   "patterns": ["class $$$"],
   "path": ".",
+  "paths": ["repo1", "repo2"],
   "mode": "regex",
+  "normalized_from": "UserRepo\\|UserService",
   "lang": null,
   "max_results": 20,
   "include_content": false,
   "effective_include_content": false,
+  "include_generated": false,
   "max_content_chars": 8000,
   "cwd": "/actual/cwd",
   "root": "/resolved/root",
@@ -287,6 +309,10 @@
   "no_snippet": false
 }
 ```
+
+- `paths`: 当 `--path` 指定多次时，列出所有搜索路径。
+- `normalized_from`: 当正则交替从 BRE 风格 `\|` 归一化为 ERE 风格 `|` 时，记录原始输入。
+- `include_generated`: 默认 `false`，`search` / `find-symbol` 排除生成目录（如 `kitex_gen/`）和生成文件模式（如 `*.pb.go`）；传 `--include-generated` 置为 `true` 时放开这些生成代码的匹配（内置排除目录与 `.agentignore` 仍然生效）。
 
 `results` 应包含按排名排序的 `kind: "match"` 记录。对于 `mode: "ast"`，结果使用 `source: "ast-grep"`，包括 `language`，并可能包括来自 ast-grep JSON 输出的 `meta_variables`（**默认隐藏**，仅在附加 `--include-meta` 参数时返回，通常仅用于调试 AST 模式）。如果使用了 `--include-content` 参数（对于 AST `types`, `classes`, `interfaces` 预设默认为 true），则返回记录会新增以下字段：
 - `content`: 节点或行的内容（如果过长可能被截断）。
@@ -306,6 +332,8 @@
 ### `find-symbol`
 
 `find-symbol <name>` 是推荐的符号发现工具。在底层，它是 `search --mode symbol` 的便捷包装器。作为面向 Agent 的公共契约，应优先使用 `find-symbol` 而非手动传入 `--mode symbol`，以保持意图收敛。它是有意采用的启发式方法，在需要精确度时应随后使用 `definition-at` 或文件读取。
+
+与 `search` 一致，`find-symbol` 默认排除生成目录和生成文件模式，`query.include_generated` 反映当前状态；传 `--include-generated` 可把 `kitex_gen/` 等生成代码重新纳入候选。
 
 ### `outline-file`
 

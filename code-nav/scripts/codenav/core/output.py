@@ -33,7 +33,11 @@ def _print_text_format(data: Dict[str, Any], fmt: str) -> None:
 
     elif fmt == "text":
         for r in data.get("results", []):
-            if r.get("kind") in ("match", "location", "symbol"):
+            if r.get("kind") == "file_count":
+                f = r.get("file", "")
+                count = r.get("count", 0)
+                print(f"{count}\t{f}")
+            elif r.get("kind") in ("match", "location", "symbol"):
                 f = r.get("file", "")
                 line = r.get("line", "")
                 col = r.get("column", "")

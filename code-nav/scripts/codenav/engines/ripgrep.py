@@ -33,6 +33,7 @@ class RipgrepSearchEngine(SearchEngine):
         results_by_key: Dict[Tuple[str, int], Dict[str, Any]] = {}
         max_content_chars = params.get("max_content_chars", DEFAULT_MAX_CONTENT_CHARS)
         include_content = params.get("include_content", False)
+        include_generated = params.get("include_generated", False)
         content_truncated_count = 0
 
         mode = params.get("mode", "regex")
@@ -52,6 +53,7 @@ class RipgrepSearchEngine(SearchEngine):
             "max_results": max_results,
             "include_content": include_content,
             "effective_include_content": include_content,
+            "include_generated": include_generated,
             "max_content_chars": max_content_chars,
             "no_snippet": params.get("no_snippet", False),
         }
@@ -77,7 +79,14 @@ class RipgrepSearchEngine(SearchEngine):
                 error_retryable=False,
             )
 
-        pushed_globs = pushdown_globs(agent_patterns)
+        pushed_globs = pushdown_globs(agent_patterns, include_generated)
+
+        count_only = params.get("count_only", False)
+        if count_only:
+            return self._execute_count_only(
+                rg, query_text, mode, search_path, root, params,
+                agent_patterns, pushed_globs, filter_counts, query_meta, action, max_results,
+            )
 
         ctx_cmd = []
         before = params.get("before_context", 0) or 0
@@ -118,6 +127,15 @@ class RipgrepSearchEngine(SearchEngine):
             match_mode = params.get("match", "exact")
             search_query = symbol_declaration_regex(query_text, lang=lang, kind=kind, match_mode=match_mode)
             query_meta["pattern"] = search_query
+        elif mode == "regex":
+            # Normalize BRE-style alternation (e.g. "foo\|bar") to ERE (rg uses Rust regex)
+            # In Rust regex, `|` is the alternation operator; `\|` matches a literal pipe.
+            # Users coming from grep/BRE background often write `\|` expecting alternation.
+            normalized = re.sub(r"\\\|", "|", query_text)
+            if normalized != query_text:
+                query_meta["normalized_from"] = query_text
+                search_query = normalized
+                query_meta["pattern"] = normalized
 
         cmd += [search_query, str(search_path)]
 
@@ -167,7 +185,7 @@ class RipgrepSearchEngine(SearchEngine):
             if not path_text:
                 continue
             rp = rel_path(Path(path_text), root)
-            reason = classify_filter(rp, agent_patterns)
+            reason = classify_filter(rp, agent_patterns, include_generated)
             if reason:
                 filter_counts[reason] += 1
                 continue
@@ -249,6 +267,121 @@ class RipgrepSearchEngine(SearchEngine):
             filtered=sum(filter_counts.values()),
             truncated=truncated,
             content_truncated_count=content_truncated_count,
+            filter_reasons=dict(sorted(filter_counts.items())),
+            pushdown_excludes=len(pushed_globs),
+        )
+
+        return build_response(action, query_meta, results, stats, warnings=warnings)
+
+    def _execute_count_only(
+        self, rg: str, query_text: str, mode: str, search_path: Path, root: Path,
+        params: Dict[str, Any], agent_patterns: List[str], pushed_globs: List[str],
+        filter_counts: Counter, query_meta: Dict[str, Any], action: str, max_results: int,
+    ) -> EngineResponse:
+        """Count-only mode: use `rg --count` for efficient per-file match counts."""
+        from codenav.parsers import symbol_declaration_regex
+
+        include_generated = params.get("include_generated", False)
+
+        cmd = [rg, "--count", "--line-number"]
+
+        for glob in pushed_globs:
+            cmd += ["--glob", glob]
+        glob_arg = params.get("glob")
+        if glob_arg:
+            for g in glob_arg:
+                cmd += ["--glob", g]
+        include_arg = params.get("include")
+        if include_arg:
+            for g in include_arg:
+                cmd += ["--glob", g]
+        exclude_arg = params.get("exclude")
+        if exclude_arg:
+            for g in exclude_arg:
+                cmd += ["--glob", f"!{g}"]
+
+        search_query = query_text
+        if mode == "literal":
+            cmd.append("--fixed-strings")
+        elif mode == "symbol":
+            lang = params.get("lang")
+            kind = params.get("kind")
+            match_mode = params.get("match", "exact")
+            search_query = symbol_declaration_regex(query_text, lang=lang, kind=kind, match_mode=match_mode)
+            query_meta["pattern"] = search_query
+        elif mode == "regex":
+            normalized = re.sub(r"\\\|", "|", query_text)
+            if normalized != query_text:
+                query_meta["normalized_from"] = query_text
+                search_query = normalized
+                query_meta["pattern"] = normalized
+
+        cmd += [search_query, str(search_path)]
+
+        timeout = params.get("timeout", 30.0)
+        try:
+            proc = subprocess.run(cmd, cwd=str(root), text=True, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return build_response(
+                action, query_meta, [], Stats(),
+                warnings=[f"搜索在 {timeout} 秒后超时"],
+                ok=False, error_code="SEARCH_TIMEOUT",
+                error_message=f"搜索在 {timeout} 秒后超时", error_retryable=True,
+            )
+
+        if proc.returncode not in (0, 1):
+            return build_response(
+                action, query_meta, [], Stats(),
+                warnings=[proc.stderr.strip()[:500]] if proc.stderr.strip() else [],
+                ok=False, error_code="RG_FAILED", error_message="ripgrep 执行失败", error_retryable=True,
+            )
+
+        raw_matches = 0
+        file_counts: List[Tuple[str, int]] = []
+        for line in proc.stdout.splitlines():
+            # rg --count output format: "path:count" (or "path:line:count" with --line-number)
+            parts = line.rsplit(":", 1)
+            if len(parts) < 2:
+                continue
+            try:
+                count = int(parts[-1])
+            except ValueError:
+                continue
+            path_text = parts[0]
+            # Handle "path:line:count" format when --line-number is present
+            if ":" in path_text and mode != "literal":
+                # Could be "path:line:count", strip the line number
+                sub_parts = path_text.rsplit(":", 1)
+                if sub_parts[-1].isdigit():
+                    path_text = sub_parts[0]
+            rp = rel_path(Path(path_text), root)
+            reason = classify_filter(rp, agent_patterns, include_generated)
+            if reason:
+                filter_counts[reason] += count
+                continue
+            raw_matches += count
+            file_counts.append((rp, count))
+
+        file_counts.sort(key=lambda x: -x[1])
+        truncated = len(file_counts) > max_results
+        top = file_counts[:max_results]
+
+        results = [
+            {"kind": "file_count", "file": f, "count": c, "source": "rg"}
+            for f, c in top
+        ]
+
+        warnings: List[str] = []
+        if truncated:
+            warnings.append(f"结果已在 {max_results} 个文件处截断；请缩小查询或路径范围。")
+        if filter_counts:
+            warnings.append("已过滤的噪声路径：" + ", ".join(f"{k}={v}" for k, v in sorted(filter_counts.items())))
+
+        stats = Stats(
+            total_raw=raw_matches,
+            returned=len(results),
+            filtered=sum(filter_counts.values()),
+            truncated=truncated,
             filter_reasons=dict(sorted(filter_counts.items())),
             pushdown_excludes=len(pushed_globs),
         )

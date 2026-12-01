@@ -53,9 +53,9 @@ CODE_NAV_AST_GREP="/path/to/sg"
 
 ## Go 语义导航所需
 
-- `gopls`: 可选，但对于尽力而为的 Go `definition-at`、`implementation-at` 和 `references-at` 是必需的。
+- `gopls`: 可选，但对于 Go `definition-at`、`implementors-at`、`implementation-at` 和 `references-at` 是必需的。
 
-Go 语义导航会自动按项目 root 创建/复用由 `code-nav` 管理的 unix-socket `gopls` daemon，并通过 `gopls -remote=unix;<socket>` 访问。相同 `--root` 复用同一个 daemon，不同 `--root` 使用不同 socket；daemon 空闲超时当前为 30 分钟。
+先用 `code-nav lsp start <repo>` 按项目 root 显式创建或复用由 `code-nav` 管理的 unix-socket `gopls` daemon；导航命令默认不会自动启动 daemon，未启动时返回 `LSP_NOT_STARTED`。只有调用方显式传入 `--auto-start` 时才允许自动启动。相同 `--root` 复用同一个 daemon，不同 `--root` 使用不同 socket；daemon 空闲超时当前为 30 分钟。
 
 不要连接到 IDE 私有的标准输入输出 `gopls` 进程，也不要在导航命令中回退到裸 `gopls definition|implementation|references ...`。
 

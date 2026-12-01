@@ -11,9 +11,9 @@ python3 -m py_compile SKILLS/code-nav/scripts/code-nav $(find SKILLS/code-nav/sc
 SKILLS/code-nav/scripts/code-nav doctor
 PYTHONPATH=SKILLS/code-nav/scripts python3 -m codenav version
 python3 SKILLS/code-nav/scripts/dev_smoke.py
-PYTHONPATH=SKILLS/code-nav/scripts uv run --with pytest pytest -q SKILLS/code-nav/tests
-uv run --with PyYAML /Users/dengqichen/.codex/skills/.system/skill-creator/scripts/quick_validate.py SKILLS/code-nav
-(cd SKILLS && ./package_skills.sh code-nav)
+PYTHONPATH=SKILLS/code-nav/scripts uv run --no-project --with pytest pytest -q SKILLS/code-nav/tests
+uv run --no-project --with PyYAML python "${TRAE_HOME:-$HOME/.trae}/skills/.system/skill-creator/scripts/quick_validate.py" SKILLS/code-nav
+bash SKILLS/code-nav/scripts/package.sh
 python3 - <<'PY'
 import zipfile
 with zipfile.ZipFile('SKILLS/code-nav.zip') as z:
@@ -89,7 +89,7 @@ python3 SKILLS/code-nav/scripts/dev_smoke.py --full
 ```
 
 该脚本包含断言：
-- `outline-file` 对 `cli.py` 返回 `tool_status`, `doctor`, `build_parser`, `main` 等函数。
+- `outline-file` 对 `cli/commands.py` 与 `cli/main.py` 返回 `tool_status`, `handle_doctor`, `build_parser`, `main` 等函数。
 - `outline-file` 对 `engines/outline.py` 能够返回嵌套在 `outline_with_ast_grep` 下的 `build_node`（标记为 `nested_function`）。
 - `search --mode ast --preset functions --lang python` 能够覆盖大部分 Python 源码。
 - `search --mode ast --preset imports --lang python` 能够正常匹配。

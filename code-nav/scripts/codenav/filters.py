@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Iterable, List, Optional
 
-from codenav.constants import BUILTIN_EXCLUDES, GENERATED_PATTERNS, SOURCE_EXTS
+from codenav.constants import BUILTIN_EXCLUDES, GENERATED_DIRS, GENERATED_PATTERNS, SOURCE_EXTS
 
 
 def norm_for_match(path: str) -> str:
@@ -56,15 +56,19 @@ def globs_for_pushdown(pattern: str) -> List[str]:
     return ["!" + pat]
 
 
-def pushdown_globs(agent_patterns: Iterable[str]) -> List[str]:
+def pushdown_globs(agent_patterns: Iterable[str], include_generated: bool = False) -> List[str]:
     globs: List[str] = []
-    for pat in [*BUILTIN_EXCLUDES, *GENERATED_PATTERNS, *agent_patterns]:
+    patterns = [*BUILTIN_EXCLUDES]
+    if not include_generated:
+        patterns += [*GENERATED_DIRS, *GENERATED_PATTERNS]
+    patterns += [*agent_patterns]
+    for pat in patterns:
         globs.extend(globs_for_pushdown(pat))
     # Preserve order but avoid duplicate args.
     return list(dict.fromkeys(globs))
 
 
-def classify_filter(path: str, agent_patterns: Iterable[str]) -> Optional[str]:
+def classify_filter(path: str, agent_patterns: Iterable[str], include_generated: bool = False) -> Optional[str]:
     p = norm_for_match(path)
     parts = p.split("/")
     for ex in BUILTIN_EXCLUDES:
@@ -77,9 +81,13 @@ def classify_filter(path: str, agent_patterns: Iterable[str]) -> Optional[str]:
             if token in {"dist", "build", "coverage", ".next", ".turbo", "__pycache__"}:
                 return "build-artifact"
             return "excluded"
-    for pat in GENERATED_PATTERNS:
-        if pattern_matches(p, pat):
-            return "generated"
+    if not include_generated:
+        for generated_dir in GENERATED_DIRS:
+            if pattern_matches(p, generated_dir):
+                return "generated"
+        for pat in GENERATED_PATTERNS:
+            if pattern_matches(p, pat):
+                return "generated"
     for pat in agent_patterns:
         if pattern_matches(p, pat):
             return ".agentignore"

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Auto Fix Loop"
-  short_description: "用可测试与可观测跑通 AI dev-test-fix 自动修复闭环。"
-  default_prompt: "请使用 Auto Fix Loop 技能，把当前问题组织成可测试、可观测、可迭代修复的闭环流程。"

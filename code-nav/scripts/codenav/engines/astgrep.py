@@ -51,7 +51,7 @@ def get_ast_grep_cmd() -> Optional[List[str]]:
 
 
 def ast_grep_scan_inline(rules_yaml: str, lang: str, path: Path, root: Path, timeout: float,
-                         agent_patterns: Iterable[str]) -> Tuple[Optional[List[Dict[str, Any]]], List[str], Optional[Dict[str, Any]]]:
+                         agent_patterns: Iterable[str], include_generated: bool = False) -> Tuple[Optional[List[Dict[str, Any]]], List[str], Optional[Dict[str, Any]]]:
     base_cmd = get_ast_grep_cmd()
     if not base_cmd:
         return None, ["ast-grep not found; install sg/ast-grep or uv"], {
@@ -106,6 +106,7 @@ class AstGrepSearchEngine(SearchEngine):
         )
         preset = params.get("preset")
         include_content = params.get("include_content", False)
+        include_generated = params.get("include_generated", False)
         effective_include_content = include_content or preset in ("types", "classes", "interfaces")
         max_content_chars = params.get("max_content_chars", DEFAULT_MAX_CONTENT_CHARS)
         max_results = params.get("max_results", DEFAULT_MAX_RESULTS) or DEFAULT_MAX_RESULTS
@@ -121,6 +122,7 @@ class AstGrepSearchEngine(SearchEngine):
             "max_results": max_results,
             "include_content": include_content,
             "effective_include_content": effective_include_content,
+            "include_generated": include_generated,
             "max_content_chars": max_content_chars,
             "no_snippet": params.get("no_snippet", False),
         }
@@ -157,7 +159,7 @@ class AstGrepSearchEngine(SearchEngine):
             )
 
         agent_patterns = read_agentignore(root)
-        pushed_globs = pushdown_globs(agent_patterns)
+        pushed_globs = pushdown_globs(agent_patterns, include_generated)
         glob_args: List[str] = []
         for glob in pushed_globs:
             glob_args += ["--globs", glob]
@@ -226,7 +228,7 @@ class AstGrepSearchEngine(SearchEngine):
                 rp = stdin_rp
             else:
                 rp = rel_path(Path(file_text), root)
-            reason = classify_filter(rp, agent_patterns)
+            reason = classify_filter(rp, agent_patterns, include_generated)
             if reason:
                 filter_counts[reason] += 1
                 continue

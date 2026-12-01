@@ -19,7 +19,11 @@ def outline_with_ast_grep(file_path: Path, root: Path, rp: str, agent_patterns: 
     if not rules_yaml:
         return None, [f"No AST outline rules for language: {lang}"], None
 
-    raw, warnings, error = ast_grep_scan_inline(rules_yaml, lang, file_path, root, timeout, [])
+    # Explicit-path reads bypass filters, so generated globs must not be pushed down
+    # (e.g. kitex_gen/ files would otherwise be excluded from the ast-grep scan).
+    raw, warnings, error = ast_grep_scan_inline(
+        rules_yaml, lang, file_path, root, timeout, [], include_generated=True,
+    )
     if error:
         return None, warnings, error
 

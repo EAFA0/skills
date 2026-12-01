@@ -5,6 +5,7 @@ Each handler: builds Query → calls engine → prints output.
 
 import argparse
 import shutil
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -67,11 +68,21 @@ def handle_doctor(args: argparse.Namespace) -> int:
         warnings.insert(0, "## Missing tools — install commands\n" + "\n".join(missing_tools))
 
     results = [{"kind": "tool", **t} for t in tools]
+
+    # Compute overall status
+    if not ok:
+        overall_status = "unusable"
+    elif not ast_cmd or any("gopls 索引异常" in w for w in warnings):
+        overall_status = "degraded"
+    else:
+        overall_status = "good"
+
     info = {
         "cwd": str(Path.cwd()),
         "root": str(root),
         "script_path": str(Path(codenav.__file__).parent.parent),
         "version": codenav.__version__,
+        "overall_status": overall_status,
     }
     response = EngineResponse(
         ok=ok,
@@ -108,8 +119,103 @@ def handle_version(args: argparse.Namespace) -> int:
     return print_output(response, args, 0)
 
 
+def _get_search_paths(args: argparse.Namespace) -> List[str]:
+    """Extract search paths from args, handling multi --path and default."""
+    paths = getattr(args, "path", None)
+    if not paths:
+        return ["."]
+    if isinstance(paths, str):
+        return [paths]
+    return list(paths)
+
+
+def _run_multi_path(args: argparse.Namespace, action: str, paths: List[str]) -> EngineResponse:
+    """Run engine across multiple paths, merge results."""
+    from codenav.engines.ripgrep import RipgrepSearchEngine
+
+    if args.mode == "ast":
+        from codenav.engines.astgrep import AstGrepSearchEngine
+
+    all_results: List[Dict[str, Any]] = []
+    all_warnings: List[str] = []
+    total_raw = 0
+    total_filtered = 0
+    any_truncated = False
+    filter_reasons: Counter = Counter()
+    ok = True
+    query_meta: Dict[str, Any] = {}
+
+    for p in paths:
+        args_copy = argparse.Namespace(**vars(args))
+        args_copy.path = p
+        query = Query.from_args(args_copy, action)
+
+        if args.mode == "ast":
+            engine = AstGrepSearchEngine()
+        else:
+            engine = RipgrepSearchEngine()
+
+        response = engine.execute(query)
+        if not response.ok:
+            ok = False
+        all_results.extend(response.results)
+        all_warnings.extend(response.warnings)
+        total_raw += response.stats.total_raw
+        total_filtered += response.stats.filtered
+        any_truncated = any_truncated or response.stats.truncated
+        for k, v in response.stats.filter_reasons.items():
+            filter_reasons[k] += v
+        if not query_meta:
+            query_meta = response.query
+
+    # Update query meta to reflect multi-path
+    query_meta["input_path"] = ", ".join(paths)
+    query_meta["paths"] = paths
+
+    # Deduplicate by (file, line)
+    seen = set()
+    deduped = []
+    for r in all_results:
+        key = (r.get("file"), r.get("line"))
+        if key not in seen:
+            seen.add(key)
+            deduped.append(r)
+    all_results = deduped
+
+    # Re-sort by score desc
+    all_results.sort(key=lambda r: (-r.get("score", 0), r.get("file", ""), r.get("line", 0)))
+
+    max_results = getattr(args, "max_results", 50)
+    truncated = len(all_results) > max_results or any_truncated
+    results = all_results[:max_results]
+
+    stats = Stats(
+        total_raw=total_raw,
+        returned=len(results),
+        filtered=total_filtered,
+        truncated=truncated,
+        filter_reasons=dict(filter_reasons),
+    )
+
+    return EngineResponse(
+        ok=ok,
+        action=action,
+        query=query_meta,
+        results=results,
+        stats=stats,
+        warnings=all_warnings,
+    )
+
+
 def handle_search(args: argparse.Namespace) -> int:
     """Dispatch search to ripgrep or ast-grep engine based on mode."""
+    paths = _get_search_paths(args)
+    if len(paths) > 1:
+        response = _run_multi_path(args, "search", paths)
+        return print_output(response, args, 0 if response.ok else 2)
+
+    # Single path: restore args.path as string for Query.from_args
+    args.path = paths[0]
     query = Query.from_args(args, "search")
     if args.mode == "ast":
         from codenav.engines.astgrep import AstGrepSearchEngine
@@ -130,6 +236,13 @@ def handle_find_symbol(args: argparse.Namespace) -> int:
     args.lang = None
     args.preset = None
     args.context_file = None
+
+    paths = _get_search_paths(args)
+    if len(paths) > 1:
+        response = _run_multi_path(args, "find-symbol", paths)
+        return print_output(response, args, 0 if response.ok else 2)
+
+    args.path = paths[0]
     query = Query.from_args(args, "find-symbol")
     engine = RipgrepSearchEngine()
     response = engine.execute(query)

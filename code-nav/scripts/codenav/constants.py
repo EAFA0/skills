@@ -34,6 +34,10 @@ GENERATED_PATTERNS = [
     "poetry.lock",
 ]
 
+GENERATED_DIRS = [
+    "kitex_gen/",
+]
+
 SOURCE_EXTS: Set[str] = {
     ".go", ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".rs",
     ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".rb", ".php", ".swift",

@@ -46,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("search", help="清洗后的 ripgrep 搜索", parents=[common_parser])
     p.add_argument("query", nargs="?", default="")
-    p.add_argument("--path", default=".")
+    p.add_argument("--path", action="append", help="搜索路径，可多次指定以跨多个目录搜索")
     p.add_argument("--mode", choices=["regex", "literal", "ast", "symbol"], default="regex")
     p.add_argument("--lang", help="AST 搜索的语言，例如 go, python, javascript, typescript")
     p.add_argument("--preset", choices=["functions", "classes", "types", "interfaces", "async-functions", "imports", "calls"], help="AST 搜索预设；比手写 ast-grep 语法更安全")
@@ -62,11 +62,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=float, default=30.0, help="执行超时时间，默认 30s")
     p.add_argument("--include-content", action="store_true", help="是否在结果中返回完整的匹配节点内容（默认对于 types/classes/interfaces 预设自动开启）")
     p.add_argument("--include-meta", action="store_true", help="是否在结果中返回 ast-grep 的 meta_variables (默认隐藏)")
+    p.add_argument("--count-only", action="store_true", help="只返回每个文件的命中次数，不返回具体匹配行")
+    p.add_argument("--include-generated", action="store_true", help="重新纳入生成代码与生成目录（如 kitex_gen/）的匹配；默认过滤")
     p.set_defaults(func=handle_search)
 
     p = sub.add_parser("find-symbol", help="查找符号名称可能的声明", parents=[common_parser])
     p.add_argument("name")
-    p.add_argument("--path", default=".")
+    p.add_argument("--path", action="append", help="搜索路径，可多次指定以跨多个目录搜索")
     p.add_argument("--kind", choices=["func", "method", "type", "interface", "const", "var", "class"], help="只返回特定类型的符号")
     p.add_argument("--match", choices=["exact", "prefix", "contains", "regex"], default="exact", help="匹配模式：exact(精确), prefix(前缀), contains(包含), regex(正则)")
     p.add_argument("--max-results", type=positive_int, default=DEFAULT_MAX_RESULTS)
@@ -79,6 +81,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exclude", "--glob-exclude", action="append", help="等同于 --glob !pattern")
     p.add_argument("--timeout", type=float, default=30.0, help="执行超时时间，默认 30s")
     p.add_argument("--include-content", action="store_true", help="返回匹配行内容；rg-backed find-symbol 不返回完整声明体，完整代码块请使用 search --mode ast --include-content")
+    p.add_argument("--count-only", action="store_true", help="只返回每个文件的命中次数，不返回具体匹配行")
+    p.add_argument("--include-generated", action="store_true", help="重新纳入生成代码与生成目录（如 kitex_gen/）的匹配；默认过滤")
     p.set_defaults(func=handle_find_symbol)
 
     p = sub.add_parser("outline-file", help="提取轻量级文件大纲", parents=[common_parser])

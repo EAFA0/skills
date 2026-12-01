@@ -23,13 +23,24 @@
 - `*.snap`
 - 常见的锁定文件，如 `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `poetry.lock`
 
+## 内置生成目录
+
+有些生成树按目录名组织，文件名不带可识别后缀（如 Kitex 的 `k-consts.go`、`instance_services.go`），文件级 glob 抓不住，只能按目录过滤：
+
+- `kitex_gen/`
+
+`search` 和 `find-symbol` 默认排除这些目录及上面的生成文件模式；需要检索生成代码时加 `--include-generated` 一键重新纳入（该开关同时放开生成目录和生成文件模式，但不影响 `.agentignore` 与内置排除目录）。`outline-file` / `read-symbol` 按显式路径读取时始终可读生成代码，不受此开关影响。
+
 ## 项目级 `.agentignore`
 
-代码库可以在检测到的仓库根目录下添加 `.agentignore`。其语法在简单情况下特意向 gitignore 靠拢：
+代码库可以在检测到的仓库根目录下添加 `.agentignore`，用于补充内置集合之外的生成/依赖目录。其语法在简单情况下特意向 gitignore 靠拢：
 
 ```gitignore
 # 生成的 protobuf
 **/*.pb.go
+
+# 仓库自定义的额外生成树（kitex_gen/ 已内置，无需在此重复）
+hertz_gen/
 
 # 本地依赖检出
 third_party/
